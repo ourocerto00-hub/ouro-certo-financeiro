@@ -1,7 +1,7 @@
 import {selectAdvances,advancesTotal} from './advances-view.mjs';
-import {active,balance,billPaid,salaryDue,remuneration,advancePaid,salaryPaid,money,paidRecords,cashSummary,earnsCommission,referenceMonth,summary,paymentReference} from './engine.mjs';
+import {active,balance,billPaid,salaryDue,remuneration,advancePaid,salaryPaid,money,paidRecords,cashSummary,earnsCommission,referenceMonth,summary,paymentReference,PAID_INTERNALLY} from './engine.mjs';
 import {reportPeriod,referencePeriodFilter,selectBills,billTotals,billStatus} from './bills-view.mjs';
-import {selectPaid,paymentLabel,paymentOrigin} from './paid-view.mjs';
+import {selectPaid,paymentLabel,paymentOrigin,PAID_INTERNALLY_LABEL} from './paid-view.mjs';
 export const REPORTS=['Contas a Pagar','Contas Pagas','Fechamento Caixa Ouro','Fechamento Caixa Pagamentos','Vales e Adiantamentos','Custos por Filial','Custos da Matriz','Salários e Comissões','Despesas Diárias por Unidade','Resumo Financeiro Geral','Fechamentos Consolidados'];
 const fmt=d=>d.split('-').reverse().join('/');
 const recordedAt=x=>x.createdAt?new Date(x.createdAt).toLocaleString('pt-BR',{timeZone:'America/Cuiaba'}):'Não registrado (legado)';
@@ -40,7 +40,7 @@ export function createReport(s,index,{month,from='',to='',unit='all',category='a
   if(index===1){
    const ps=selectPaid(s,{month,from,to,unit,category,source,search});
    report.note+=' Pagamentos externos não movimentam os caixas. Pagamento real e data automática do lançamento são independentes da referência.';
-   report.scope+=' | Origem: '+(source==='external'?'Externa':source==='internal'?'Caixa do sistema':'Todas');
+   report.scope+=' | Origem: '+(source==='external'?'Externa':source==='internal'?'Caixa do sistema':source===PAID_INTERNALLY?PAID_INTERNALLY_LABEL:'Todas');
    if(search.trim())report.scope+=' | Busca: '+search.trim();
    add('Pagamentos da referência (um registro por pagamento)',['Referência / pagamento','Descrição / unidade / lançamento','Situação / origem','Pago'],ps.map(p=>[`${referenceMonth(p)} / ${fmt(p.date)}`,`${p.billName&&p.billName!==p.description?p.billName+' / ':''}${p.description}${p.employee?' / '+name('employees',p.employee):''} / ${name('units',p.unit)} / ${name('categories',p.category)} / Lançamento: ${recordedAt(p)}`,`${paymentLabel(p)} / ${paymentOrigin(s,p)} / ${p.actor||'-'}`,money(p.value)]),[1.2,2.6,1.7,1.1],ps.reduce((n,p)=>n+p.value,0));
   }else{
@@ -49,7 +49,7 @@ export function createReport(s,index,{month,from='',to='',unit='all',category='a
   }
  }else if(index===4){
   report.subtitle=`Competências salariais: ${start.slice(0,7)} a ${end.slice(0,7)}`;report.note=(isDemo?'DEMONSTRAÇÃO - DADOS FICTÍCIOS. ':'')+'Vales agrupados pela competência salarial. Data do pagamento apenas informativa. Cancelados excluídos dos totais.';
-  const as=selectAdvances(s,{fromMonth:start.slice(0,7),toMonth:end.slice(0,7),unit,category,search,includeCancelled:false});add('Vales por competência / dedução salarial',['Pagamento / referência','Funcionário / descrição / lançamento','Unidade','Valor'],as.map(a=>[`${fmt(a.date)} / ${a.month}`,`${name('employees',a.employee)} / ${a.description} / Lançamento: ${recordedAt(a)}`,name('units',a.unit),money(a.amount)]),[1.2,2.3,1.4,1.1],advancesTotal(as));
+  const as=selectAdvances(s,{fromMonth:start.slice(0,7),toMonth:end.slice(0,7),unit,category,search,includeCancelled:false});add('Vales por competência / dedução salarial',['Pagamento / referência','Funcionário / descrição / lançamento','Unidade','Origem / responsável','Valor'],as.map(a=>[`${fmt(a.date)} / ${a.month}`,`${name('employees',a.employee)} / ${a.description} / Lançamento: ${recordedAt(a)}`,name('units',a.unit),[paymentOrigin(s,a),a.actor].filter(Boolean).join(' / '),money(a.amount)]),[1.2,2.3,1,1.5,1],advancesTotal(as));
  }else if(index===7){
   s.payroll.filter(p=>payRange(p)&&(unit==='all'||p.unit===unit)).forEach(p=>{add(name('employees',p.employee)+' / '+p.month,['Componente','Detalhes','Valor'],[
    ['Unidade',name('units',p.unit),''],['Salário fixo','',money(p.salary)],['Comissão',earnsCommission(p)?`${p.grams===null?'Gramas não informadas':(p.grams/1000).toLocaleString('pt-BR')+' g'} x ${money(p.rate)} / g`:'Não recebe comissão',!earnsCommission(p)?money(0):p.grams===null?'A calcular':money(remuneration(p)-p.salary)],['Remuneração bruta',p.confirmed?'Conferida':'Conferência pendente',money(remuneration(p))],['Vales pagos','Deduzidos uma vez',money(advancePaid(s,p))],['Salário pago','',money(salaryPaid(s,p))],['Saldo a pagar','',money(salaryDue(s,p))]],[1.4,2.8,1.3]);});
