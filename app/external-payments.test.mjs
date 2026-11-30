@@ -17,7 +17,7 @@ const external=(s,overrides={})=>act(s,'bill',{...input,paymentSource:'external'
 test('nova obrigação fica pendente e só debita uma vez ao pagar internamente',()=>{
  const before=fixture(),snapshot=structuredClone(before);let s=act(before,'bill',input);const b=s.bills[0];
  assert.deepEqual(balances(s),balances(before));assert.deepEqual(s.movements,[]);assert.equal(billPaid(s,b),0);
- assert.deepEqual(summary(s,month,'u1'),{total:12345,pending:12345,paid:0,advances:0,pendingByType:{bills:12345,payroll:0,expenses:0},gold:500000,pay:500000});
+ assert.deepEqual(summary(s,month,'u1'),{total:12345,pending:12345,paid:0,advances:0,gold:500000,pay:500000});
  s=act(s,'paybill',{id:b.id,amount:'123,45',date,account:'pay'});
  assert.equal(balance(s,'pay'),487655);assert.equal(s.movements.length,1);assert.equal(billStatus(s,b),'Paga');
  assert.throws(()=>act(s,'paybill',{id:b.id,amount:'123,45',date,account:'pay'}),/saldo pendente/);

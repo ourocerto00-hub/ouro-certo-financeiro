@@ -13,7 +13,7 @@ function fixture(){const s=initial();s.accounts.forEach(a=>{a.opening=1000000;a.
 const expense={date:day,referenceMonth:ref,account:'pay',direction:'out',amount:'50',unit:'u1',category:'c3',description:'Anúncio de teste'};
 const bill={date:'2026-11-30',referenceMonth:ref,amount:'200',unit:'u1',category:'c0',name:'Locação de teste'};
 const employee={name:'Funcionário de teste',role:'Comprador',salary:'1000',unit:'u1',admission:'2026-01-01',month:ref};
-function checkEquation(s,month=ref){for(const unit of ['all',...s.units.map(u=>u.id)]){const t=summary(s,month,unit);assert.equal(t.pending,t.total-t.paid);assert.equal(Object.values(t.pendingByType).reduce((sum,value)=>sum+value,0),t.pending);assert.equal(t.advances,paidRecords(s).filter(p=>p.referenceMonth===month&&p.kind==='advance'&&(unit==='all'||p.unit===unit)).reduce((n,p)=>n+p.value,0));}}
+function checkEquation(s,month=ref){for(const unit of ['all',...s.units.map(u=>u.id)]){const t=summary(s,month,unit);assert.equal(t.pending,t.total-t.paid);assert.equal(t.advances,paidRecords(s).filter(p=>p.referenceMonth===month&&p.kind==='advance'&&(unit==='all'||p.unit===unit)).reduce((n,p)=>n+p.value,0));}}
 
 test('Pix de novembro com referência dezembro conta no custo e pago de dezembro; caixa usa novembro',()=>{
  const s=act(fixture(),'movement',expense),m=s.movements[0];
@@ -60,7 +60,7 @@ test('salário, comissão, vale antecipado e salário pago depois fecham mensal 
 test('adiantamento superior à remuneração conhecida mantém diferença negativa e aguarda comissão',()=>{
  let s=act(fixture(),'employee',{...employee,salary:'0',compensationType:'grams_only'}),p=s.payroll[0];
  s=act(s,'advance',{employee:p.employee,month:ref,date:day,amount:'100',description:'Adiantamento de comissão',account:'pay'});
- assert.equal(summary(s,ref).total,0);assert.equal(summary(s,ref).paid,10000);assert.equal(summary(s,ref).pending,-10000);assert.deepEqual(summary(s,ref).pendingByType,{bills:0,payroll:-10000,expenses:0});checkEquation(s);
+ assert.equal(summary(s,ref).total,0);assert.equal(summary(s,ref).paid,10000);assert.equal(summary(s,ref).pending,-10000);checkEquation(s);
  s=act(s,'grams',{id:p.id,grams:'30'});assert.equal(summary(s,ref).total,30000);assert.equal(summary(s,ref).pending,20000);checkEquation(s);
 });
 
@@ -125,7 +125,7 @@ test('PDF de fechamento legado mantém valores salvos e identifica regra de paga
 });
 
 
-test('dashboard de dezembro discrimina o saldo líquido da lista bruta e da folha',()=>{
+test('dashboard mantém o saldo da competência com parcelas internas, externas e vales',()=>{
  let s=act(fixture(),'bill',{...bill,amount:'49764.90'});
  const id=s.bills[0].id;
  s=act(s,'paybill',{id,amount:'400',account:'pay',date:day});
@@ -147,7 +147,7 @@ test('dashboard de dezembro discrimina o saldo líquido da lista bruta e da folh
  assert.equal(bills.amount,4976490);
  assert.equal(bills.paid,100000);
  assert.equal(t.pending,5500000);
- assert.deepEqual(t.pendingByType,{bills:bills.pending,payroll:623510,expenses:0});
+ assert.equal(t.pending-bills.pending,623510);
  assert.equal(t.pending-bills.amount,523510);
  assert.equal(selectBills(s,{month:ref,unit:'u1',from:'2026-12-01',search:'locação'}).length,0);
  assert.equal(summary(s,ref,'u1').pending,t.pending);

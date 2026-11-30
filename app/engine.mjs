@@ -68,26 +68,14 @@ export function summary(s,month,unit='all'){
  const bs=s.bills.filter(x=>active(x)&&referenceMonth(x)===month&&filter(x));
  const ps=s.payroll.filter(x=>x.month===month&&filter(x));
  const daily=s.movements.filter(x=>active(x)&&x.kind==='expense'&&referenceMonth(x)===month&&filter(x));
- const costs={
-  bills:bs.reduce((n,b)=>n+b.amount,0),
-  payroll:ps.reduce((n,p)=>n+remuneration(p),0),
-  expenses:daily.reduce((n,m)=>n-m.amount,0),
- };
- const total=costs.bills+costs.payroll+costs.expenses;
+ const total=bs.reduce((n,b)=>n+b.amount,0)+ps.reduce((n,p)=>n+remuneration(p),0)+daily.reduce((n,m)=>n-m.amount,0);
  const payments=paidRecords(s).filter(x=>referenceMonth(x)===month&&filter(x));
  const paid=payments.reduce((n,p)=>n+p.value,0);
- const paidByKind=payments.reduce((totals,p)=>{
-  totals[p.kind]+=p.value;
-  return totals;
- },{bill:0,salary:0,advance:0,expense:0});
- // Keep each component signed so payments above known costs remain visible.
+ // One reference month for all dashboard cards. Preserve a negative difference
+ // when advances exceed known remuneration; do not hide it behind a zero floor.
  const pending=total-paid;
- const pendingByType={
-  bills:costs.bills-paidByKind.bill,
-  payroll:costs.payroll-paidByKind.salary-paidByKind.advance,
-  expenses:costs.expenses-paidByKind.expense,
- };
- return {total,pending,paid,advances:paidByKind.advance,pendingByType,gold:s.accounts.filter(x=>x.purpose==='gold').reduce((n,a)=>n+balance(s,a.id),0),pay:s.accounts.filter(x=>x.purpose==='pay').reduce((n,a)=>n+balance(s,a.id),0)};
+ const advances=payments.filter(p=>p.kind==='advance').reduce((n,p)=>n+p.value,0);
+ return {total,pending,paid,advances,gold:s.accounts.filter(x=>x.purpose==='gold').reduce((n,a)=>n+balance(s,a.id),0),pay:s.accounts.filter(x=>x.purpose==='pay').reduce((n,a)=>n+balance(s,a.id),0)};
 }
 function ensurePeriod(s,month){period(month);for(const e of s.employees.filter(x=>x.active&&x.admission.slice(0,7)<=month)){if(!s.payroll.some(p=>p.employee===e.id&&p.month===month)){const rate=[...s.rates].filter(r=>r.month<=month).sort((a,b)=>b.month.localeCompare(a.month))[0]?.value||1000;s.payroll.push({id:id(),employee:e.id,unit:e.unit,month,salary:e.salary,grams:null,rate,compensationType:compensationType(e),confirmed:false,notes:''});}}
  for(const p of s.payroll.filter(p=>p.month===month)){const e=s.employees.find(e=>e.id===p.employee);if(e)syncPayroll(s,p,e);}
