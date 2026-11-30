@@ -116,10 +116,11 @@ try{
  const bankBalances=state.accounts.map(a=>balance(state,a.id)),bankMovements=structuredClone(state.movements);
  const employee=state.employees.at(-1).id;
  const payroll=()=>state.payroll.find(p=>p.employee===employee&&p.month===referenceMonth);
+ await call('/api/auth/logout',{});cookie='';r=await call('/api/auth/login',{email,password});assert.equal(r.status,200);
  const receiptForm=new FormData(),receiptBytes='%PDF-1.4\nComprovante de vale fictício\n%%EOF';
  receiptForm.set('file',new Blob([receiptBytes],{type:'application/pdf'}),'vale.pdf');
  const upload=await fetch(base+'/api/files',{method:'POST',headers:{Origin:origin,Cookie:cookie},body:receiptForm});
- assert.equal(upload.status,200);const attachment=await upload.json();
+ const attachment=await upload.json();assert.equal(upload.status,200,JSON.stringify(attachment));
  const internalAdvance=await op('advance',{employee,month:referenceMonth,date:day,account:PAID_INTERNALLY,amount:'15',description:'Vale já quitado',attachment});
  const advanceId=state.advances.at(-1).id;
  const assertCashUnchanged=()=>{
@@ -136,6 +137,7 @@ try{
  await stop();await start();r=await call('/api/state');assert.equal(r.status,200);assert.deepEqual(r.data.state,advancePersisted);
  const download=await fetch(base+'/api/files?key='+state.advances.at(-1).attachment.key,{headers:{Cookie:cookie}});
  assert.equal(download.status,200);assert.equal(await download.text(),receiptBytes);
+ await call('/api/auth/logout',{});cookie='';r=await call('/api/auth/login',{email:'usuario@example.invalid',password});assert.equal(r.status,200);
  await rejected('cancel',{table:'advances',id:advanceId,reason:''},/justificativa/);
  const cancelledAdvance=await op('cancel',{table:'advances',id:advanceId,reason:'Vale já registrado'});
  assertCashUnchanged();assert.equal(salaryDue(state,payroll()),9000);
