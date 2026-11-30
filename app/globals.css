@@ -32,11 +32,3 @@ input[type="date"]{cursor:pointer;color-scheme:dark}
 
 .management .mini-metrics{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.management .mini-metrics strong{font-size:clamp(18px,1.6vw,24px);white-space:nowrap}@media(max-width:650px){.management .mini-metrics{grid-template-columns:1fr}}
 .profit-chart-scroll{overflow-x:auto}.profit-chart{display:grid;gap:16px;min-height:285px;padding:10px 0}.profit-column{display:grid;grid-template-rows:26px 100px 1px 100px 40px;min-width:110px;text-align:center}.profit-column>strong{font-size:11px;white-space:nowrap}.profit-positive-track{display:flex;align-items:flex-end;justify-content:center}.profit-negative-track{display:flex;align-items:flex-start;justify-content:center}.profit-bar{width:40%;max-width:64px;border-radius:5px}.profit-bar.positive{background:#72bc97}.profit-bar.negative{background:#d88484}.profit-zero{background:#6b705c}.profit-column>span{font-size:12px;padding-top:8px}.profit-column small{display:block;font-size:10px;color:#b9bfaa}.management-editor small{color:#b9bfaa;font-size:11px;line-height:1.6}
-
-.pending-breakdown .panel-head{gap:12px;flex-wrap:wrap}
-.pending-breakdown .panel-head p{margin:4px 0 0;color:var(--muted)}
-.pending-amount{font-size:24px;color:var(--red)}
-.pending-components{display:grid;gap:8px;padding:0 16px 16px}
-.pending-components .button{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;text-align:left;align-items:center}
-.pending-components strong{white-space:nowrap}
-#bill-balances,#payroll-balances,#expense-balances{scroll-margin-top:80px}
