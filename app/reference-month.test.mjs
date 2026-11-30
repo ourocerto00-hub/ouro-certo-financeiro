@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,apply,summary,balance,cashSummary,referenceMonth,paidRecords} from './engine.mjs';
 import {selectPaid} from './paid-view.mjs';
-import {selectBills} from './bills-view.mjs';
+import {selectBills,billTotals} from './bills-view.mjs';
 import {createReport} from './reports.mjs';
 import {buildPDF} from './pdf-v13.mjs';
 import {monthlyReport} from './management.mjs';
@@ -13,7 +13,7 @@ function fixture(){const s=initial();s.accounts.forEach(a=>{a.opening=1000000;a.
 const expense={date:day,referenceMonth:ref,account:'pay',direction:'out',amount:'50',unit:'u1',category:'c3',description:'Anúncio de teste'};
 const bill={date:'2026-11-30',referenceMonth:ref,amount:'200',unit:'u1',category:'c0',name:'Locação de teste'};
 const employee={name:'Funcionário de teste',role:'Comprador',salary:'1000',unit:'u1',admission:'2026-01-01',month:ref};
-function checkEquation(s,month=ref){for(const unit of ['all',...s.units.map(u=>u.id)]){const t=summary(s,month,unit);assert.equal(t.pending,t.total-t.paid);assert.equal(t.advances,paidRecords(s).filter(p=>p.referenceMonth===month&&p.kind==='advance'&&(unit==='all'||p.unit===unit)).reduce((n,p)=>n+p.value,0));}}
+function checkEquation(s,month=ref){for(const unit of ['all',...s.units.map(u=>u.id)]){const t=summary(s,month,unit);assert.equal(t.pending,t.total-t.paid);assert.equal(Object.values(t.pendingByType).reduce((sum,value)=>sum+value,0),t.pending);assert.equal(t.advances,paidRecords(s).filter(p=>p.referenceMonth===month&&p.kind==='advance'&&(unit==='all'||p.unit===unit)).reduce((n,p)=>n+p.value,0));}}
 
 test('Pix de novembro com referência dezembro conta no custo e pago de dezembro; caixa usa novembro',()=>{
  const s=act(fixture(),'movement',expense),m=s.movements[0];
@@ -60,7 +60,7 @@ test('salário, comissão, vale antecipado e salário pago depois fecham mensal 
 test('adiantamento superior à remuneração conhecida mantém diferença negativa e aguarda comissão',()=>{
  let s=act(fixture(),'employee',{...employee,salary:'0',compensationType:'grams_only'}),p=s.payroll[0];
  s=act(s,'advance',{employee:p.employee,month:ref,date:day,amount:'100',description:'Adiantamento de comissão',account:'pay'});
- assert.equal(summary(s,ref).total,0);assert.equal(summary(s,ref).paid,10000);assert.equal(summary(s,ref).pending,-10000);checkEquation(s);
+ assert.equal(summary(s,ref).total,0);assert.equal(summary(s,ref).paid,10000);assert.equal(summary(s,ref).pending,-10000);assert.deepEqual(summary(s,ref).pendingByType,{bills:0,payroll:-10000,expenses:0});checkEquation(s);
  s=act(s,'grams',{id:p.id,grams:'30'});assert.equal(summary(s,ref).total,30000);assert.equal(summary(s,ref).pending,20000);checkEquation(s);
 });
 
@@ -122,4 +122,35 @@ test('pagamento de vale acompanha unidade da folha para conciliar cartões por u
 test('PDF de fechamento legado mantém valores salvos e identifica regra de pagamento anterior',()=>{
  const s=fixture();s.managementMonths=[{month:ref,status:'closed',version:1,history:[{operation:'managementClose',version:1,cost:20000,gross:40000,grams:10000,source:{total:20000,paid:12345,unconfirmedPayroll:0,pendingGrams:0},closedAt:'2026-12-10T12:00:00Z',closedBy:actor}]}];
  const before=structuredClone(s),report=monthlyReport(s,ref);assert.match(JSON.stringify(report),/regra anterior/);assert.ok(JSON.stringify(report).includes('123,45'));assert.deepEqual(s,before);
+});
+
+
+test('dashboard de dezembro discrimina o saldo líquido da lista bruta e da folha',()=>{
+ let s=act(fixture(),'bill',{...bill,amount:'49764.90'});
+ const id=s.bills[0].id;
+ s=act(s,'paybill',{id,amount:'400',account:'pay',date:day});
+ s=act(s,'paybill',{id,amount:'600',paymentSource:'external',date:'2027-01-10'});
+ s=act(s,'paybill',{id,amount:'1',paymentSource:'external',date:day});
+ s=act(s,'cancel',{table:'externalPayments',id:s.externalPayments.at(-1).id,reason:'Parcela cancelada no teste'});
+ s=act(s,'employee',{...employee,salary:'6335.10'});
+ const p=s.payroll[0];
+ s=act(s,'grams',{id:p.id,grams:'10'});
+ s=act(s,'advance',{employee:p.employee,month:ref,date:day,amount:'100',description:'Vale teste',account:'pay'});
+ s=act(s,'confirmSalary',{id:p.id});
+ s=act(s,'paySalary',{id:p.id,amount:'100',date:'2027-01-05',account:'pay'});
+ s=act(s,'movement',expense);
+ s=act(s,'bill',{...bill,unit:'u2'});
+
+ const before=structuredClone(s);
+ const bills=billTotals(s,selectBills(s,{month:ref,unit:'u1'}));
+ const t=summary(s,ref,'u1');
+ assert.equal(bills.amount,4976490);
+ assert.equal(bills.paid,100000);
+ assert.equal(t.pending,5500000);
+ assert.deepEqual(t.pendingByType,{bills:bills.pending,payroll:623510,expenses:0});
+ assert.equal(t.pending-bills.amount,523510);
+ assert.equal(selectBills(s,{month:ref,unit:'u1',from:'2026-12-01',search:'locação'}).length,0);
+ assert.equal(summary(s,ref,'u1').pending,t.pending);
+ assert.deepEqual(s,before);
+ checkEquation(s);
 });
