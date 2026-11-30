@@ -1,8 +1,9 @@
-import {paidRecords} from './engine.mjs';
+import {paidRecords,PAID_INTERNALLY} from './engine.mjs';
 import {referencePeriodFilter} from './bills-view.mjs';
 
 export const paymentLabel=p=>p.source==='external'?'Paga (externamente)':p.kind==='advance'?'Vale pago':p.kind==='salary'?'Salário pago':'Pago';
-export const paymentOrigin=(s,p)=>p.source==='external'?'Origem externa'+(p.origin?' / '+p.origin:''):(s.accounts.find(a=>a.id===p.account)?.name||'Sem vínculo');
+export const PAID_INTERNALLY_LABEL='Pago internamente';
+export const paymentOrigin=(s,p)=>p.source===PAID_INTERNALLY?PAID_INTERNALLY_LABEL:p.source==='external'?'Origem externa'+(p.origin?' / '+p.origin:''):(s.accounts.find(a=>a.id===p.account)?.name||'Sem vínculo');
 // Same filters for Contas Pagas, its totals, cancellation history and PDF.
 export function selectPaid(s,{unit='all',category='all',source='all',search='',includeCancelled=false,...period}={}){
  const inPeriod=referencePeriodFilter(period),query=String(search).trim().toLocaleLowerCase('pt-BR');

@@ -12,6 +12,7 @@ export function initial(email=''){
  return {units:['Matriz','Sorriso','Nova Mutum','Campo Novo dos Parecis','Tangará da Serra','Vilhena','Cacoal'].map((name,i)=>({id:'u'+i,name,city:i?name:'Sede',state:i>4?'RO':'MT',type:i?'Filial':'Matriz',active:true})),categories:['Aluguel','Energia','Internet','Marketing','Combustível','Manutenção','Despesas administrativas','Salários'].map((name,i)=>({id:'c'+i,name,active:true})),accounts:[{id:'gold',name:'Nubank — Ouro Certo',purpose:'gold',opening:0,date:today()},{id:'pay',name:'Nubank — Ouro Passo',purpose:'pay',opening:0,date:today()}],employees:[],bills:[],movements:[],advances:[],payroll:[],closings:[],rates:[{month:'2000-01',value:1000}],users:email?[{id:id(),name:email,email,active:true}]:[]};
 }
 export const active=x=>!x.cancelled;
+export const PAID_INTERNALLY='paid_internally';
 // Legacy records keep the month already represented by their stored date.
 // Reading never invents a real payment date or writes a migration.
 export const referenceMonth=x=>x.referenceMonth||x.month||x.date?.slice(0,7)||'';
@@ -30,7 +31,8 @@ export const billExternalPaid=(s,b)=>externalPayments(s).filter(p=>p.bill===b.id
 export function paidRecords(s,{includeCancelled=false}={}){
  const internal=s.movements.filter(m=>m.amount<0&&['expense','bill','advance','salary'].includes(m.kind)).map(m=>({...m,value:-m.amount,source:'internal',table:'movements'}));
  const external=externalPayments(s).map(p=>({...p,value:p.amount,kind:'bill',source:'external',table:'externalPayments'}));
- return [...internal,...external].filter(p=>includeCancelled||active(p)).map(p=>({...p,...paymentReference(s,p)})).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.id||'').localeCompare(String(b.id||'')));
+ const paidInternally=s.advances.filter(a=>a.source===PAID_INTERNALLY).map(a=>({...a,advance:a.id,value:a.amount,kind:'advance',table:'advances'}));
+ return [...internal,...external,...paidInternally].filter(p=>includeCancelled||active(p)).map(p=>({...p,...paymentReference(s,p)})).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.id||'').localeCompare(String(b.id||'')));
 }
 export function cashSummary(s,account,from,to=from){
  if(from>to)throw Error('Período inválido.');
@@ -169,7 +171,14 @@ export function apply(source,op,input,actor){
   must(v.account!==v.destination,'Selecione duas contas diferentes.');account(v.destination);const amount=positive(v.amount),transfer=id(),description=text(v.description,'a descrição');move({date:date(v.date),account:v.account,amount:-amount,description,kind:'transfer',transfer});move({date:v.date,account:v.destination,amount,description,kind:'transfer',transfer});
  }
  else if(op==='advance'){
-  const e=get('employees',v.employee);must(e.active,'Funcionário inativo.');const month=period(v.month);ensurePeriod(s,month);const p=s.payroll.find(x=>x.employee===e.id&&x.month===month);must(p,'Não há salário para esse período.');const amount=positive(v.amount);if(salaryPaid(s,p))must(amount<=salaryDue(s,p),'Vale maior que o saldo salarial restante.');account(v.account,'pay');const a={id:id(),employee:e.id,unit:e.unit,date:date(v.date),month,amount,description:text(v.description,'a descrição'),account:v.account,actor,createdAt,attachment:v.attachment||null};move({account:v.account,amount:-amount,date:a.date,description:a.description,unit:e.unit,employee:e.id,advance:a.id,kind:'advance',attachment:a.attachment});s.advances.push(a);
+  const e=get('employees',v.employee);must(e.active,'Funcionário inativo.');const month=period(v.month);ensurePeriod(s,month);const p=s.payroll.find(x=>x.employee===e.id&&x.month===month);must(p,'Não há salário para esse período.');const amount=positive(v.amount);if(salaryPaid(s,p))must(amount<=salaryDue(s,p),'Vale maior que o saldo salarial restante.');const a={id:id(),employee:e.id,unit:e.unit,date:date(v.date),month,amount,description:text(v.description,'a descrição'),actor,createdAt,attachment:v.attachment||null};
+  if(v.account===PAID_INTERNALLY){
+   a.source=PAID_INTERNALLY;
+  }else{
+   account(v.account,'pay');a.account=v.account;
+   move({account:a.account,amount:-amount,date:a.date,description:a.description,unit:a.unit,employee:a.employee,advance:a.id,kind:'advance',attachment:a.attachment});
+  }
+  s.advances.push(a);
  }
  else if(op==='grams'){
   const p=get('payroll',v.id);must(earnsCommission(p),'Este funcionário recebe somente salário fixo.');must(!p.confirmed,'Reabra a conferência antes de alterar as gramas.');must(!salaryPaid(s,p),'Cancele os pagamentos salariais antes de recalcular.');const raw=String(v.grams).replace(',','.');must(/^\d+(\.\d{1,3})?$/.test(raw),'Informe gramas com até três casas decimais; confirme 0 se necessário.');if(p.grams!==null)must(v.reason?.trim(),'Justifique a alteração de gramas.');p.grams=Math.round(Number(raw)*1000);must(Number.isSafeInteger(p.grams)&&p.grams<1e9,'Quantidade fora do limite.');p.notes=v.notes||'';
@@ -188,7 +197,13 @@ export function apply(source,op,input,actor){
    p.reason=text(v.reason,'a justificativa do cancelamento');p.cancelled=true;p.cancelledBy=actor;p.cancelledAt=new Date().toISOString();
    return s;
   }
-  must(v.reason?.trim(),'Informe a justificativa do cancelamento.');if(v.table==='bills'){const b=get('bills',v.id);must(!billPaid(s,b),'Cancele os pagamentos antes de cancelar a conta.');b.cancelled=true;b.reason=v.reason;}else {const m=v.table==='advances'?s.movements.find(x=>x.advance===v.id):get('movements',v.id);must(m&&active(m),'Movimentação já cancelada ou inexistente.');const list=m.transfer?s.movements.filter(x=>x.transfer===m.transfer):[m];for(const x of list){unlocked(x.account,x.date);x.cancelled=true;x.reason=v.reason;if(x.advance){const a=get('advances',x.advance);a.cancelled=true;a.reason=v.reason;}}}
+  const advance=v.table==='advances'?get('advances',v.id):null;
+  if(advance?.source===PAID_INTERNALLY){
+   must(active(advance),'Vale já cancelado.');
+   Object.assign(advance,{cancelled:true,reason:text(v.reason,'a justificativa do cancelamento'),cancelledBy:actor,cancelledAt:createdAt});
+   return s;
+  }
+  must(v.reason?.trim(),'Informe a justificativa do cancelamento.');if(v.table==='bills'){const b=get('bills',v.id);must(!billPaid(s,b),'Cancele os pagamentos antes de cancelar a conta.');b.cancelled=true;b.reason=v.reason;}else {const m=v.table==='advances'?s.movements.find(x=>x.advance===v.id):get('movements',v.id);must(m&&active(m),'Movimentação já cancelada ou inexistente.');const list=m.transfer?s.movements.filter(x=>x.transfer===m.transfer):[m];for(const x of list){unlocked(x.account,x.date);x.cancelled=true;x.reason=v.reason;if(x.advance){const a=get('advances',x.advance);Object.assign(a,{cancelled:true,reason:v.reason,cancelledBy:actor,cancelledAt:createdAt});}}}
  }
  else throw Error('Operação desconhecida.');
  return s;
